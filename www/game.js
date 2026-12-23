@@ -3,6 +3,7 @@
   'use strict';
   const R = window.Rules;
   const AI = window.AI;
+  const T = window.Tutorial;
   const $ = (s) => document.querySelector(s);
   const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
@@ -133,6 +134,15 @@
   let lastTick = 0;
   let rulesReturn = 'menu';
   let lowTimeWarned = [false, false];
+  const TIME_OPTIONS = [[60000, '1 min'], [90000, '1:30'], [180000, '3 min'], [300000, '5 min'], [0, 'No limit']];
+  let timeMs = R.CLOCK_MS;      // the menu setting; 0 means no time limit
+  try {
+    const saved = localStorage.getItem('st-time');
+    if (saved !== null && TIME_OPTIONS.some(([ms]) => String(ms) === saved)) timeMs = Number(saved);
+  } catch (e) { /* storage unavailable */ }
+  let untimed = false;          // fixed for the current match
+  let lessonIdx = 0;
+  let lessonTargets = [];
   const pieceEls = new Map();
   const tileEls = [];
   const markEls = [];
@@ -229,8 +239,13 @@
 
   function renderMarks() {
     const last = phase === 'battle' && S.last ? S.last : null;
+    const tut = mode === 'tutorial';
+    const goals = tut ? T.goalTiles(lessonIdx) : [];
+    const danger = tut && T.LESSONS[lessonIdx].danger ? T.dangerTiles(S) : null;
     for (let i = 0; i < markEls.length; i++) {
       let cls = 'mark';
+      if (danger && danger.has(i)) cls += ' danger';
+      if (goals.indexOf(i) >= 0) cls += ' goal';
       if (i === selected) cls += ' sel';
       else if (selHits.indexOf(i) >= 0) cls += ' hit';
       else if (selNoHits.indexOf(i) >= 0) cls += ' nohit';
@@ -270,12 +285,35 @@
     return 'Player ' + (side + 1);
   }
 
+  function renderTutorialPanel(side) {
+    const el = $('#panel' + side);
+    const L = T.LESSONS[lessonIdx];
+    let h;
+    if (side === 0) {
+      h = '<div class="p-name">Lesson ' + (lessonIdx + 1) + '/' + T.LESSONS.length + '</div><div class="p-sub">' + L.title + '</div>';
+      h += '<div class="lesson-unit">' + miniTok(0, L.unit) + '</div>';
+      h += '<div class="orders">';
+      for (let k = 0; k < L.op; k++) h += '<div class="pip' + (k < S.op ? ' on' : '') + '"></div>';
+      h += '<span>orders</span></div><div class="spacer"></div>';
+      h += '<button class="btn" data-action="hint">Hint</button>';
+      h += '<button class="btn blue" data-action="lesson-restart">Restart</button>';
+    } else {
+      h = '<div class="p-name">Goal</div><div class="goal-text">' + L.goalText + '</div><div class="spacer"></div>';
+      h += '<button class="btn ghost" data-action="lesson-skip">' + (lessonIdx < T.LESSONS.length - 1 ? 'Skip lesson' : 'Finish') + '</button>';
+      h += '<button class="btn ghost" data-action="quit">Exit</button>';
+    }
+    el.innerHTML = h;
+    el.className = 'panel s' + side + (side === 0 ? ' active' : ' idle tut');
+  }
+
   function renderPanel(side) {
+    if (mode === 'tutorial') { renderTutorialPanel(side); return; }
     const el = $('#panel' + side);
     let h = '<div class="p-name">' + sideName(side) + '</div><div class="p-sub">' + (phase === 'prep' && side === prepSide ? 'Deploy in secret' : subLabel(side)) + '</div>';
     if (phase === 'prep' || phase === 'handoff') {
       if (side === prepSide && phase === 'prep') {
-        h += '<div class="clock" id="clock' + side + '">' + fmtClock(prepLeft) + '</div>';
+        h += untimed ? '<div class="clock cpu">No time limit</div>'
+          : '<div class="clock" id="clock' + side + '">' + fmtClock(prepLeft) + '</div>';
         h += '<div class="tray">';
         for (const t of TRAY_ORDER) {
           const n = tray.filter((x) => x === t).length;
@@ -291,6 +329,7 @@
     } else {
       const active = phase === 'battle' && S.side === side;
       if (isCpu(side)) h += '<div class="clock cpu" id="clock' + side + '">' + (active ? 'Thinking…' : 'CPU') + '</div>';
+      else if (untimed) h += '<div class="clock cpu">No limit</div>';
       else h += '<div class="clock' + (clocks[side] < 15000 ? ' low' : '') + '" id="clock' + side + '">' + fmtClock(clocks[side]) + '</div>';
       h += '<div class="orders">';
       if (active) {
@@ -318,6 +357,7 @@
   }
 
   function updateClocks() {
+    if (untimed || mode === 'tutorial') return;
     if (phase === 'prep') {
       const el = $('#clock' + prepSide);
       if (el) { el.textContent = fmtClock(prepLeft); el.classList.toggle('low', prepLeft < 8000); }
@@ -335,6 +375,7 @@
 
   function idleInfo() {
     if (phase !== 'battle') return;
+    if (mode === 'tutorial') { setInfo('<b>Goal:</b> ' + T.LESSONS[lessonIdx].goalText + ' · tap one of your units'); return; }
     const round = Math.floor(S.turn / 2) + 1;
     const limit = R.MAX_TURNS / 2;
     if (isCpu(S.side)) setInfo(sideName(S.side) + ' is planning… · Turn ' + round + '/' + limit);
@@ -439,11 +480,11 @@
   function pauseMenu() {
     if (phase === 'menu') return;
     paused = true;
-    showCard('<h2>Paused</h2><p>Clocks are stopped.</p>' +
+    showCard('<h2>Paused</h2><p>' + (mode === 'tutorial' || untimed ? 'Take your time.' : 'Clocks are stopped.') + '</p>' +
       '<button class="btn primary" data-action="resume">Resume</button>' +
       '<button class="btn" data-action="rules-from-game">How to play</button>' +
       '<button class="btn" data-action="sound">' + (soundOn ? 'Sound: on' : 'Sound: off') + '</button>' +
-      '<div class="row"><button class="btn" data-action="restart">Restart</button><button class="btn" data-action="quit">Main menu</button></div>');
+      '<div class="row"><button class="btn" data-action="restart">' + (mode === 'tutorial' ? 'Restart lesson' : 'Restart') + '</button><button class="btn" data-action="quit">Main menu</button></div>');
   }
 
   // ---------------------------------------------------------------- match flow
@@ -453,7 +494,8 @@
     if (lvl) level = lvl;
     if (rematch) firstSide = 1 - firstSide; else firstSide = 0;
     S = R.newGame(firstSide);
-    clocks = [R.CLOCK_MS, R.CLOCK_MS];
+    untimed = timeMs === 0;
+    clocks = [timeMs, timeMs];
     lowTimeWarned = [false, false];
     selected = -1; selMoves = []; selHits = []; selNoHits = [];
     busy = false; paused = false;
@@ -468,7 +510,7 @@
     prepSide = side;
     tray = R.ARMY.slice();
     traySel = 'flag';
-    prepLeft = R.PREP_MS;
+    prepLeft = untimed ? Infinity : R.PREP_MS;
     phase = 'handoff';
     render();
     setInfo('Deploy your army in your two highlighted columns.');
@@ -477,7 +519,8 @@
       ? '<p><b>' + sideName(side) + '</b> (Player ' + (side + 1) + '), place your army in secret.<br>' + other + ' — look away!</p>'
       : '<p>Place your army in your two columns. The enemy can\'t see your setup, and you can\'t see theirs.</p>';
     showCard('<h2>' + sideName(side) + ' deploys</h2>' + body +
-      '<p>You have <b>30 seconds</b>. Tap a unit in the list, then a tile. Tap a placed unit to pick it up again.</p>' +
+      '<p>' + (untimed ? 'Take as long as you like, then tap <b>Ready</b>.' : 'You have <b>30 seconds</b>.') +
+      ' Tap a unit in the list, then a tile. Tap a placed unit to pick it up again.</p>' +
       '<button class="btn primary" data-action="start-prep">Start deploying</button>', 'handoff s' + side, mode === 'hotseat');
   }
 
@@ -613,6 +656,7 @@
 
   async function afterAction() {
     render();
+    if (mode === 'tutorial') { lessonCheck(); return; }
     if (S.winner !== null) { gameOver(); return; }
     if (S.last && S.last.kind === 'move') idleInfo();
     if (isCpu(S.side)) return;
@@ -692,6 +736,60 @@
       '<div class="row"><button class="btn primary" data-action="rematch">Rematch</button><button class="btn" data-action="quit">Main menu</button></div>', 'over');
   }
 
+  // ---------------------------------------------------------------- tutorial
+  function startTutorial(k) {
+    token++;
+    mode = 'tutorial';
+    lessonIdx = k;
+    const b = T.build(k);
+    S = b.state;
+    lessonTargets = b.targets;
+    phase = 'battle';
+    untimed = true;
+    busy = false;
+    paused = false;
+    clearSel();
+    layout();
+    buildBoard();
+    screen('game');
+    render();
+    idleInfo();
+    const L = T.LESSONS[k];
+    showCard('<div class="lesson-head">' + miniTok(0, L.unit) + '<div><div class="lesson-num">Lesson ' + (k + 1) + ' of ' + T.LESSONS.length + '</div><h2>' + L.title + '</h2></div></div>' +
+      '<p>' + L.intro + '</p><p class="goal-line"><b>Goal:</b> ' + L.goalText + '</p>' +
+      '<button class="btn primary" data-action="lesson-go">Let\'s go</button>', 'lesson');
+  }
+
+  async function lessonCheck() {
+    const my = token;
+    const L = T.LESSONS[lessonIdx];
+    if (T.goalMet(lessonIdx, S, lessonTargets)) {
+      busy = true;
+      sfx('win');
+      try { localStorage.setItem('st-tutorial', String(Math.max(lessonIdx + 1, Number(localStorage.getItem('st-tutorial')) || 0))); } catch (e) { /* ignore */ }
+      await sleep(700);
+      if (my !== token) return;
+      busy = false;
+      const last = lessonIdx === T.LESSONS.length - 1;
+      showCard('<h2>' + (last ? 'Tutorial complete!' : 'Well done!') + '</h2><p>' + L.done + '</p>' +
+        (last
+          ? '<div class="row"><button class="btn primary" data-action="ai" data-level="easy">Play vs Easy</button><button class="btn" data-action="quit">Main menu</button></div>'
+          : '<button class="btn primary" data-action="lesson-next">Next: ' + T.LESSONS[lessonIdx + 1].title + ' ›</button>'), 'lesson');
+      return;
+    }
+    if (S.op === 0 || R.legalActions(S).length === 0) {
+      busy = true;
+      await sleep(500);
+      if (my !== token) return;
+      busy = false;
+      sfx('lose');
+      showCard('<h2>Not quite</h2><p>You are out of orders. ' + L.hint + '</p>' +
+        '<div class="row"><button class="btn primary" data-action="lesson-restart">Try again</button><button class="btn" data-action="lesson-skip">Skip</button></div>', 'lesson');
+      return;
+    }
+    idleInfo();
+  }
+
   // ---------------------------------------------------------------- clock loop
   function loop(t) {
     const dt = lastTick ? Math.min(250, t - lastTick) : 0;
@@ -700,6 +798,7 @@
     requestAnimationFrame(loop);
   }
   function tick(dt) {
+    if (untimed || mode === 'tutorial') return;
     if (phase === 'prep') {
       const before = prepLeft;
       prepLeft -= dt;
@@ -731,9 +830,10 @@
     $('#rules-body').innerHTML =
       '<h2>Goal</h2><p>Capture the enemy <b>Flag</b>. Both armies are identical: 1 Flag, 4 Infantry, 2 Tanks, 2 Cavalry, 1 Artillery.</p>' +
       '<h2>A match</h2><ul>' +
+      '<li><b>New?</b> Play the <b>Tutorial</b> from the main menu: six one-minute lessons, one per unit.</li>' +
       '<li><b>Deploy (30 s):</b> each player secretly places their army in their two edge columns. Then both armies are revealed.</li>' +
       '<li><b>Turns:</b> players alternate. Each turn you get <b>3 orders</b> (the first player gets 2 on the very first turn). Each unit can act once per turn, and its cost is taken from your orders.</li>' +
-      '<li><b>Clock:</b> each player has <b>90 seconds</b> for the whole match. It only runs on your turn. Run out and you lose.</li>' +
+      '<li><b>Clock:</b> pick the time per player on the main menu: 1, 1½, 3 or 5 minutes for the whole match, or no limit. It only runs on your turn. Run out and you lose. With no limit, deployment is untimed too.</li>' +
       '<li><b>Turn limit:</b> after 20 turns each, the side with more strength left wins (Tank 5, Artillery 4, Cavalry 3, Infantry 2).</li></ul>' +
       '<h2>Units</h2><table><tr><th></th><th>Unit</th><th>ATK</th><th>DEF</th><th>Cost</th><th>How it works</th></tr>' + rows + '</table>' +
       '<h2>Combat — no dice</h2><ul>' +
@@ -788,7 +888,23 @@
         break;
       case 'pause': sfx('click'); pauseMenu(); break;
       case 'resume': sfx('click'); paused = false; hideCard(); lastTick = 0; break;
-      case 'restart': sfx('click'); startMatch(mode, level); break;
+      case 'restart': sfx('click'); if (mode === 'tutorial') startTutorial(lessonIdx); else startMatch(mode, level); break;
+      case 'tutorial': sfx('click'); startTutorial(0); break;
+      case 'lesson-go': sfx('click'); hideCard(); break;
+      case 'lesson-restart': sfx('click'); startTutorial(lessonIdx); break;
+      case 'lesson-next': sfx('click'); startTutorial(lessonIdx + 1); break;
+      case 'lesson-skip':
+        sfx('click');
+        if (lessonIdx < T.LESSONS.length - 1) startTutorial(lessonIdx + 1);
+        else { token++; phase = 'menu'; hideCard(); screen('menu'); }
+        break;
+      case 'hint': sfx('click'); showCard('<h2>Hint</h2><p>' + T.LESSONS[lessonIdx].hint + '</p><button class="btn primary" data-action="lesson-go">Got it</button>', 'lesson'); break;
+      case 'time':
+        timeMs = Number(b.dataset.ms);
+        try { localStorage.setItem('st-time', String(timeMs)); } catch (e) { /* ignore */ }
+        renderTimeChips();
+        sfx('click');
+        break;
       case 'rematch': sfx('click'); startMatch(mode, level, true); break;
       case 'quit': sfx('click'); token++; phase = 'menu'; paused = false; hideCard(); screen('menu'); break;
       case 'start-prep': sfx('click'); hideCard(); phase = 'prep'; lastTick = 0; render(); break;
@@ -814,11 +930,17 @@
   // test hooks (used by the automated browser tests)
   window.__st = {
     state: () => S, phase: () => phase, clocks: () => clocks.slice(),
-    start: startMatch, tapTile: (i) => (phase === 'prep' ? prepTap(i) : battleTap(i)),
+    start: startMatch, tutorial: startTutorial, lesson: () => lessonIdx, tapTile: (i) => (phase === 'prep' ? prepTap(i) : battleTap(i)),
     setState: (s) => { S = s; render(); },
   };
 
+  function renderTimeChips() {
+    $('#time-chips').innerHTML = TIME_OPTIONS.map(([ms, label]) =>
+      '<button class="chip' + (ms === timeMs ? ' on' : '') + '" data-action="time" data-ms="' + ms + '">' + label + '</button>').join('');
+  }
+
   $('#sound-btn').textContent = 'Sound: ' + (soundOn ? 'on' : 'off');
+  renderTimeChips();
   buildRules();
   layout();
   requestAnimationFrame(loop);

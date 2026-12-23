@@ -3,6 +3,7 @@
 const assert = require('assert');
 const R = require('../www/rules.js');
 const AI = require('../www/ai.js');
+const T = require('../www/tutorial.js');
 
 let passed = 0;
 function test(name, fn) {
@@ -159,6 +160,32 @@ test('computer takes a free flag capture', () => {
   let n = s;
   for (const a of plan.seq) n = R.apply(n, a);
   assert.strictEqual(n.winner, 0);
+});
+
+test('every tutorial lesson starts unsolved and its solution wins it', () => {
+  T.LESSONS.forEach((L, k) => {
+    let { state, targets } = T.build(k);
+    assert.ok(!T.goalMet(k, state, targets), 'lesson ' + k + ' is already solved at the start');
+    for (const a of T.solutionActions(k)) {
+      const n = R.apply(state, a);
+      assert.ok(n, 'lesson ' + k + ': illegal solution step ' + JSON.stringify(a));
+      state = n;
+    }
+    assert.ok(T.goalMet(k, state, targets), 'lesson ' + k + ' (' + L.title + ') solution does not reach the goal');
+  });
+});
+
+test('tutorial lessons teach what they claim', () => {
+  // infantry: the lone attack bounces before support arrives
+  let { state } = T.build(0);
+  assert.ok(!R.combat(state, R.idx(2, 6), R.idx(2, 7)).win);
+  // tank: the infantry in the town cannot be beaten by the tank
+  ({ state } = T.build(1));
+  assert.ok(R.reach(state, R.idx(2, 6)).attacks.includes(R.idx(0, 6)));
+  assert.ok(!R.combat(state, R.idx(2, 6), R.idx(0, 6)).win);
+  // flag: the flag starts in danger
+  ({ state } = T.build(4));
+  assert.ok(AI.flagInDanger(AI.asTurnOf(state, 1), R.findFlag(state, 0), false));
 });
 
 console.log('All ' + passed + ' tests passed.');

@@ -10,8 +10,9 @@ There are no dice: every fight is decided by numbers you can see.
    their two edge columns. Then both armies are revealed.
 2. **Battle:** players take turns. Each turn gives **3 orders** (the first
    player gets 2 on the very first turn). Each unit can act once per turn.
-3. **Clock:** each player has **90 seconds** for the whole match, like chess
-   blitz. Run out and you lose.
+3. **Clock:** choose the time per player on the main menu: 1 min, 1:30
+   (default), 3 min, 5 min, or **No limit**. It only runs on your turn, like
+   chess blitz. Run out and you lose. With no limit, deployment is untimed too.
 4. **Win** by capturing the enemy **Flag**. After 20 turns each, the side with
    more strength left wins.
 
@@ -29,6 +30,9 @@ There are no dice: every fight is decided by numbers you can see.
 
 Modes: two players on one phone, or against the computer (Easy, Normal, Hard).
 
+**Tutorial:** six short hands-on lessons, one per unit plus rivers and
+bridges. Each lesson is a small position with one goal, a hint, and a restart.
+
 ## Install on your phone
 
 Every push builds an APK on GitHub (see `.github/workflows/android.yml`).
@@ -41,6 +45,7 @@ to install unknown apps when Android asks.
 - `www/`: the game (plain HTML/CSS/JavaScript, no dependencies)
   - `rules.js`: rules engine, pure logic
   - `ai.js`: computer opponent (beam search over whole turns)
+  - `tutorial.js`: tutorial lessons (positions, goals, and a tested solution each)
   - `game.js`: screens, touch input, animations, sound, clocks
 - `android/`: a small Android app that shows `www/` fullscreen in landscape
 - `tests/rules.test.js`: rules and AI tests (`node tests/rules.test.js`)
