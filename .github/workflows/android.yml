@@ -1,0 +1,47 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Test the rules engine
+        run: node tests/rules.test.js
+
+      - name: Build the APK
+        working-directory: android
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Rename the APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk SimpleTactics.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SimpleTactics-apk
+          path: SimpleTactics.apk
+
+      # One downloadable pre-release per branch, replaced on every push.
+      # Open the release page on your phone and tap SimpleTactics.apk to install.
+      - name: Publish a downloadable pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          TAG="apk-$(echo "$BRANCH" | tr '/' '-')"
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" SimpleTactics.apk --prerelease --target "$GITHUB_SHA" \
+            --title "SimpleTactics APK ($BRANCH)" \
+            --notes "Built from $BRANCH at ${GITHUB_SHA::7}. Download SimpleTactics.apk on your Android phone and open it to install."

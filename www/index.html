@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1b1f24">
+  <title>SimpleTactics</title>
+  <meta name="claude:search" content="A chess-like turn-based tactics game on a 10 by 6 grid map with forests, towns, a river and bridges. Two made-up WW2 nations deploy identical armies of infantry, tanks, cavalry, artillery and a flag in secret, then take turns giving orders against a 90-second clock to capture the enemy flag. Combat has no dice: attack beats defense with support and flanking bonuses. Play two players on one phone or against the computer.">  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Main menu -->
+    <section id="menu" class="screen active">
+      <div class="menu-inner">
+        <div class="logo">
+          <div class="logo-title">SIMPLE<span>TACTICS</span></div>
+          <div class="logo-sub">Ardennes front · capture the flag · no dice</div>
+        </div>
+        <div class="menu-cols">
+          <div class="menu-col">
+            <button class="btn big" data-action="hotseat">2 Players <small>one phone</small></button>
+            <button class="btn" data-action="rules">How to play</button>
+            <button class="btn ghost" data-action="sound" id="sound-btn">Sound: on</button>
+          </div>
+          <div class="menu-col">
+            <div class="menu-label">Vs computer</div>
+            <button class="btn big" data-action="ai" data-level="easy">Easy</button>
+            <button class="btn big" data-action="ai" data-level="normal">Normal</button>
+            <button class="btn big" data-action="ai" data-level="hard">Hard</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Rules -->
+    <section id="rules" class="screen">
+      <div class="rules-head">
+        <button class="btn small" data-action="rules-back">‹ Back</button>
+        <h1>How to play</h1>
+      </div>
+      <div class="rules-body" id="rules-body"></div>
+    </section>
+
+    <!-- Game -->
+    <section id="game" class="screen">
+      <aside class="panel" id="panel0"></aside>
+      <div class="center">
+        <div class="board-wrap">
+          <div id="board"></div>
+          <div id="banner"></div>
+        </div>
+        <div class="infobar">
+          <button class="icon-btn" data-action="pause" aria-label="Menu">☰</button>
+          <div id="info"></div>
+        </div>
+      </div>
+      <aside class="panel" id="panel1"></aside>
+    </section>
+
+    <!-- Modal overlay: handoff, pause, game over -->
+    <div id="overlay" class="hidden"><div class="card" id="overlay-card"></div></div>
+
+    <div id="rotate">
+      <div class="rotate-icon">⟳</div>
+      <div>Turn your phone sideways to play</div>
+    </div>
+  </div>
+  <script src="rules.js"></script>
+  <script src="ai.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
