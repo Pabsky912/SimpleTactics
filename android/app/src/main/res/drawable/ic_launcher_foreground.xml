@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Blue token with a white flag, matching the in-game pieces. Artwork stays inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#E7C46A" android:pathData="M54,22a32,32 0,1 1,0 64a32,32 0,1 1,0 -64z" />
+    <path android:fillColor="#3D72BD" android:pathData="M54,26a28,28 0,1 1,0 56a28,28 0,1 1,0 -56z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M44,36h4v36h-4z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M48,37L69,44L48,52z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M39,70h15v4h-15z" />
+</vector>
